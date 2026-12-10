@@ -1,0 +1,26 @@
+{
+  "name": "eventoticket-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --env-file=.env --watch src/index.js",
+    "start": "node --env-file=.env src/index.js",
+    "seed": "node --env-file=.env src/seed.js"
+  },
+  "dependencies": {
+    "@koa/bodyparser": "^6.1.0",
+    "@koa/cors": "^5.0.0",
+    "@koa/router": "^15.7.1",
+    "argon2": "^0.45.2",
+    "joi": "^18.3.2",
+    "jsonwebtoken": "^9.0.3",
+    "koa": "^3.3.0",
+    "koa-jwt": "^4.0.4",
+    "koa-respond": "^2.1.0",
+    "mongoose": "^9.13.2"
+  }
+}

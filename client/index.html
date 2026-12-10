@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <title><%= productName %></title>
+
+    <meta charset="utf-8">
+    <meta name="description" content="Eventoticket, la billetterie des soirées, concerts et festivals">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- connect-src et img-src autorisent l'API locale ; à adapter si elle change d'adresse -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://localhost:3000; connect-src 'self' http://localhost:3000<% if (ctx.dev) { %> ws://localhost:*; worker-src 'self' blob:<% } %>;"
+    />
+
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  </head>
+  <body>
+    <!-- quasar:entry-point -->
+  </body>
+</html>

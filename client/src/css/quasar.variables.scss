@@ -1,0 +1,46 @@
+// Thème Eventoticket : uniquement des variables (ce fichier est injecté dans chaque composant)
+// https://v2.quasar.dev/style/sass-scss-variables
+
+// Couleurs de marque
+$primary: rgb(5, 111, 218);
+$secondary: #454548;
+$accent: #ffd23f;
+
+$positive: #22c55e;
+$negative: #ff5a67;
+$warning: #f5a524;
+$info: #38bdf8;
+
+// Thème graphite : le fond, puis les cartes et les champs, de plus en plus clairs
+$dark-page: #252525;
+$dark: #2e2e2e;
+$surface-2: #383838;
+$line: rgba(255, 255, 255, 0.1);
+$line-strong: rgba(255, 255, 255, 0.22);
+$text: #f5f5f5;
+$text-muted: #c0c0c4;
+
+// Variantes claires, pour du texte coloré lisible sur le graphite
+$primary-text: #7cbcff;
+$negative-text: #ff9aa2;
+
+// Formes
+$generic-border-radius: 12px;
+$radius-lg: 20px;
+$button-border-radius: 10px;
+$button-padding: 10px 20px;
+$button-shadow: none;
+$button-shadow-active: none;
+$separator-dark-color: $line;
+
+// Typographie
+$typography-font-family: 'Inter Variable', -apple-system, 'Segoe UI', sans-serif;
+$body-font-size: 14px;
+$body-line-height: 1.55;
+
+$h1: (size: 3rem, weight: 800, line-height: 3.4rem, letter-spacing: -0.02em);
+$h2: (size: 2.25rem, weight: 800, line-height: 2.7rem, letter-spacing: -0.02em);
+$h3: (size: 1.75rem, weight: 700, line-height: 2.2rem, letter-spacing: -0.01em);
+$h4: (size: 1.375rem, weight: 700, line-height: 1.8rem, letter-spacing: -0.01em);
+$h5: (size: 1.125rem, weight: 700, line-height: 1.5rem, letter-spacing: 0);
+$h6: (size: 1rem, weight: 600, line-height: 1.4rem, letter-spacing: 0);

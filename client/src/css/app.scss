@@ -1,0 +1,195 @@
+@import '@fontsource-variable/inter';
+
+/* ---------- Base ---------- */
+html {
+  scroll-behavior: smooth;
+}
+
+body.body--dark {
+  color: $text;
+  background: $dark-page;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.text-h1,
+.text-h2,
+.text-h3,
+.text-h4,
+.text-h5 {
+  text-transform: uppercase;
+}
+
+// Spécificité nulle, pour que les classes d'espacement de Quasar (q-mb-lg…) restent prioritaires
+:where(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ---------- Mise en page ---------- */
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.container--narrow {
+  max-width: 460px;
+}
+
+.grid-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 24px;
+}
+
+/* ---------- Composants Quasar ---------- */
+.q-card,
+.body--dark .q-card {
+  background: $dark;
+  border-radius: $radius-lg;
+  box-shadow: none;
+}
+
+.q-card--bordered,
+.body--dark .q-card--bordered {
+  border-color: $line;
+}
+
+.q-btn {
+  text-transform: inherit;
+  font-weight: 600;
+
+  .q-icon {
+    &.on-left {
+      margin-right: 6px;
+    }
+    &.on-right {
+      margin-left: 6px;
+    }
+  }
+}
+
+.q-field--outlined .q-field__control {
+  background: $surface-2;
+
+  &::before {
+    border-color: $line;
+  }
+
+  &:hover::before {
+    border-color: $line-strong;
+  }
+}
+
+.q-field--readonly .q-field__control::before {
+  border-style: solid;
+}
+
+.q-field--error .q-icon.text-negative {
+  display: none;
+}
+
+.q-field--with-bottom {
+  padding-bottom: 0;
+  transition: padding-bottom 0.3s ease;
+}
+
+.q-field--error.q-field--with-bottom {
+  padding-bottom: 20px;
+}
+
+.q-menu {
+  background: $surface-2;
+  border: 1px solid $line;
+}
+
+.body--dark .q-table__card {
+  background: $dark;
+  border: 1px solid $line;
+  border-radius: $radius-lg;
+  box-shadow: none;
+}
+
+.q-table th {
+  color: $text-muted;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- Utilitaires ---------- */
+.body--dark .text-primary {
+  color: $primary-text !important;
+}
+
+.body--dark .text-negative {
+  color: $negative-text !important;
+}
+
+.text-muted {
+  color: $text-muted;
+}
+
+.eyebrow {
+  color: $text-muted;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.text-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Les sélecteurs natifs de date suivent le thème sombre
+body.body--dark input {
+  color-scheme: dark;
+}
+
+.app-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__label {
+    color: $text-muted;
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+
+  .col-all {
+    grid-column: span 6;
+  }
+  .col-half {
+    grid-column: span 3;
+  }
+  .col-third {
+    grid-column: span 2;
+  }
+
+  @media (max-width: $breakpoint-xs-max) {
+    .col-half,
+    .col-third {
+      grid-column: span 6;
+    }
+  }
+}
