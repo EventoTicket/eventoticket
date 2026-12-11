@@ -1,0 +1,1268 @@
+openapi: 3.1.0
+info:
+  title: API Eventoticket
+  version: 1.0.0
+  description: |
+    Billetterie en ligne : comptes, événements, réservations, paiement simulé et billets.
+
+    - Les dates sont au format ISO 8601 en UTC, les montants en centimes.
+    - Toutes les erreurs sont au format Problem Details (`application/problem+json`).
+    - Une méthode non prévue sur un chemin existant répond `405` avec l'en-tête `Allow`.
+
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Santé
+  - name: Authentification
+  - name: Événements
+  - name: Réservations
+  - name: Paiements
+  - name: Billets
+
+paths:
+  /health:
+    get:
+      tags: [Santé]
+      summary: État du serveur et de la base
+      operationId: getHealth
+      responses:
+        '200':
+          description: Le serveur et la base fonctionnent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: La base est indisponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  # ---------------------------------------------------------------- Authentification
+
+  /users:
+    post:
+      tags: [Authentification]
+      summary: Inscription
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Compte créé
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /users/me:
+    get:
+      tags: [Authentification]
+      summary: Mon profil
+      operationId: getMe
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: L'utilisateur connecté
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /tokens:
+    post:
+      tags: [Authentification]
+      summary: Connexion
+      description: |
+        Renvoie le jeton d'accès (15 minutes) dans le corps, et pose le jeton de rafraîchissement
+        (7 jours) dans un cookie `HttpOnly`, `Secure`, `SameSite=Strict`, limité au chemin
+        `/api/v1/access-tokens`. Après 5 échecs en une minute pour une même adresse IP et un même
+        e-mail, l'API répond `429`.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '201':
+          description: Connexion réussie
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetRefreshCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags: [Authentification]
+      summary: Déconnexion
+      description: Efface le cookie de rafraîchissement.
+      operationId: logout
+      responses:
+        '204':
+          description: Déconnexion réussie
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/ClearRefreshCookie'
+
+  /access-tokens:
+    post:
+      tags: [Authentification]
+      summary: Nouveau jeton d'accès
+      description: Aucun corps, le cookie de rafraîchissement suffit.
+      operationId: refreshAccessToken
+      security:
+        - refreshCookie: []
+      responses:
+        '201':
+          description: Nouveau jeton d'accès
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ---------------------------------------------------------------- Événements
+
+  /events:
+    get:
+      tags: [Événements]
+      summary: Événements publiés et à venir
+      description: Triés par date de début croissante.
+      operationId: listEvents
+      parameters:
+        - name: city
+          in: query
+          description: Ville de l'adresse, sans tenir compte des majuscules
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/Category'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Une page d'événements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicEventList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags: [Événements]
+      summary: Créer un événement en brouillon
+      operationId: createEvent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCreateRequest'
+      responses:
+        '201':
+          description: Brouillon créé
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizerEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Événements]
+      summary: Détail d'un événement publié
+      description: Un événement passé reste consultable. Un brouillon répond `404`.
+      operationId: getEvent
+      responses:
+        '200':
+          description: L'événement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Événements]
+      summary: Modifier ou publier un événement
+      description: |
+        Envoyer les champs modifiés, ou `{ "status": "published" }` pour publier.
+        Sur un événement publié, les dates, le lieu et l'adresse sont figés (`409`).
+        La capacité ne descend pas sous les places vendues ou réservées (`409`).
+        Publier un événement dont la date de début est dépassée répond `409`,
+        comme toute modification d'un événement passé.
+      operationId: updateEvent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventUpdateRequest'
+      responses:
+        '200':
+          description: L'événement modifié
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizerEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /events/{eventId}/image:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    put:
+      tags: [Événements]
+      summary: Ajouter ou remplacer l'image d'un événement (bonus)
+      operationId: putEventImage
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG ou WebP, 2 Mo au plus
+      responses:
+        '200':
+          description: L'événement, avec son `imageUrl`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizerEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /users/me/events:
+    get:
+      tags: [Événements]
+      summary: Mes événements, brouillons compris
+      description: Triés par date de début croissante.
+      operationId: listMyEvents
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Une page de mes événements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizerEventList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/me/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Événements]
+      summary: Détail d'un de mes événements, brouillon compris
+      operationId: getMyEvent
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: L'événement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizerEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ---------------------------------------------------------------- Réservations
+
+  /events/{eventId}/bookings:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Réservations]
+      summary: Réserver des places
+      description: |
+        Les places sont gardées pendant `BOOKING_TTL_SECONDS` (10 minutes par défaut).
+        Le prix est calculé par le serveur et figé à la réservation.
+        `409` s'il ne reste pas assez de places, si l'événement est passé,
+        ou si l'acheteur a déjà une réservation en attente pour cet événement.
+      operationId: createBooking
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingCreateRequest'
+      responses:
+        '201':
+          description: Réservation en attente de paiement
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /users/me/bookings:
+    get:
+      tags: [Réservations]
+      summary: Mes réservations
+      description: De la plus récente à la plus ancienne.
+      operationId: listMyBookings
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: eventId
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Une page de réservations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /bookings/{bookingId}:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      tags: [Réservations]
+      summary: État d'une réservation
+      operationId: getBooking
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: La réservation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Réservations]
+      summary: Abandonner une réservation en attente
+      description: Les places sont rendues immédiatement. `409` si la réservation n'est plus en attente.
+      operationId: releaseBooking
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Réservation abandonnée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ---------------------------------------------------------------- Paiements
+
+  /bookings/{bookingId}/payments:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [Paiements]
+      summary: Payer une réservation (paiement simulé)
+      description: |
+        Seules deux cartes de test sont acceptées : `4242424242424242` (accepté)
+        et `4000000000000002` (refusé). Tout autre numéro répond `400`.
+        Un paiement refusé répond `201` avec `status: refused` et laisse la réservation en attente.
+        Le montant est celui de la réservation. `409` si la réservation n'est plus
+        en attente ou a expiré. Le numéro et le cryptogramme ne sont jamais enregistrés.
+      operationId: payBooking
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '201':
+          description: Paiement traité, accepté ou refusé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ---------------------------------------------------------------- Billets
+
+  /users/me/tickets:
+    get:
+      tags: [Billets]
+      summary: Mes billets
+      description: Triés par date de début croissante.
+      operationId: listMyTickets
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          description: Billets à venir (date de fin non dépassée) ou passés
+          schema:
+            type: string
+            enum: [upcoming, past]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Une page de billets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/tickets/{ticketId}:
+    parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Billets]
+      summary: Un de mes billets
+      operationId: getMyTicket
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Le billet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton d'accès (15 minutes), obtenu par `POST /tokens` ou `POST /access-tokens`
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+      description: Jeton de rafraîchissement (7 jours), posé par `POST /tokens`
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Numéro de page, à partir de 1
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      description: Nombre d'éléments par page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 20
+        default: 20
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema:
+        type: string
+
+  headers:
+    Location:
+      description: Adresse de la ressource créée
+      schema:
+        type: string
+    WWWAuthenticate:
+      description: Schéma d'authentification attendu
+      schema:
+        type: string
+        examples: [Bearer]
+    RetryAfter:
+      description: Nombre de secondes à attendre avant de réessayer
+      schema:
+        type: integer
+    SetRefreshCookie:
+      description: Cookie du jeton de rafraîchissement
+      schema:
+        type: string
+        examples:
+          - refreshToken=eyJ...; path=/api/v1/access-tokens; expires=...; samesite=strict; secure; httponly
+    ClearRefreshCookie:
+      description: Efface le cookie du jeton de rafraîchissement
+      schema:
+        type: string
+        examples:
+          - refreshToken=; path=/api/v1/access-tokens; expires=Thu, 01 Jan 1970 00:00:00 GMT; samesite=strict; secure; httponly
+
+  responses:
+    BadRequest:
+      description: Données invalides
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Identifiants incorrects, ou jeton absent, invalide ou expiré
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WWWAuthenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Rôle insuffisant
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Ressource inexistante ou appartenant à un autre
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Conflit avec l'état actuel (plus de places, état incompatible, e-mail déjà utilisé…)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PayloadTooLarge:
+      description: Fichier trop gros
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: Format de fichier refusé
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Trop de requêtes
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    # -------------------------------------------------------------- Commun
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+
+    Problem:
+      type: object
+      description: Erreur au format Problem Details (RFC 9457)
+      required: [type, title, status, instance]
+      properties:
+        type:
+          type: string
+          examples: ['about:blank']
+        title:
+          type: string
+          examples: [Données invalides]
+        status:
+          type: integer
+          examples: [400]
+        instance:
+          type: string
+          examples: [/api/v1/users]
+        errors:
+          type: array
+          description: Détail des champs refusés (erreurs de validation)
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+        total:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+
+    Address:
+      type: object
+      additionalProperties: false
+      required: [street, postalCode, city]
+      properties:
+        street:
+          type: string
+          minLength: 1
+          maxLength: 200
+        postalCode:
+          type: string
+          pattern: '^[0-9]{5}$'
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+      examples:
+        - street: 12 rue des Docks
+          postalCode: '69002'
+          city: Lyon
+
+    # -------------------------------------------------------------- Comptes
+
+    Role:
+      type: string
+      enum: [user, organizer]
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [firstName, lastName, email, password, role]
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+        role:
+          $ref: '#/components/schemas/Role'
+        organizationName:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Obligatoire pour un organisateur, refusé pour un acheteur
+      examples:
+        - firstName: Camille
+          lastName: Martin
+          email: camille@example.com
+          password: un-mot-de-passe-long
+          role: organizer
+          organizationName: Collectif Hangar
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          maxLength: 128
+
+    AccessToken:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+
+    User:
+      type: object
+      required: [id, firstName, lastName, email, role]
+      properties:
+        id:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        organizationName:
+          type: string
+          description: Présent seulement pour un organisateur
+      examples:
+        - id: u_123
+          firstName: Camille
+          lastName: Martin
+          email: organizer1@eventoticket.test
+          role: organizer
+          organizationName: Collectif Hangar
+
+    # -------------------------------------------------------------- Événements
+
+    Category:
+      type: string
+      enum: [concert, party, festival, show, conference]
+
+    EventStatus:
+      type: string
+      enum: [draft, published]
+
+    PublicEvent:
+      type: object
+      required:
+        - id
+        - title
+        - organizationName
+        - description
+        - category
+        - venue
+        - address
+        - startsAt
+        - endsAt
+        - priceInCents
+        - availableSeats
+        - imageUrl
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        organizationName:
+          type: string
+        description:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        venue:
+          type: string
+        address:
+          $ref: '#/components/schemas/Address'
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        priceInCents:
+          type: integer
+        availableSeats:
+          type: integer
+          minimum: 0
+        imageUrl:
+          type: [string, 'null']
+          description: Adresse complète de l'image, ou `null` sans image
+      examples:
+        - id: e_456
+          title: Nuit électro
+          organizationName: Collectif Hangar
+          description: Six heures de musique électronique.
+          category: party
+          venue: Le Hangar
+          address:
+            street: 12 rue des Docks
+            postalCode: '69002'
+            city: Lyon
+          startsAt: '2027-04-17T21:00:00Z'
+          endsAt: '2027-04-18T03:00:00Z'
+          priceInCents: 1800
+          availableSeats: 142
+          imageUrl: null
+
+    OrganizerEvent:
+      description: La vue publique, complétée par l'état et la capacité
+      allOf:
+        - $ref: '#/components/schemas/PublicEvent'
+        - type: object
+          required: [status, capacity]
+          properties:
+            status:
+              $ref: '#/components/schemas/EventStatus'
+            capacity:
+              type: integer
+
+    EventCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - description
+        - category
+        - venue
+        - address
+        - startsAt
+        - endsAt
+        - priceInCents
+        - capacity
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          $ref: '#/components/schemas/Category'
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          $ref: '#/components/schemas/Address'
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+          description: Postérieure à `startsAt`
+        priceInCents:
+          type: integer
+          minimum: 100
+          maximum: 100000
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 10000
+
+    EventUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Les champs modifiés, ou `status` pour publier
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          $ref: '#/components/schemas/Category'
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          $ref: '#/components/schemas/Address'
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        priceInCents:
+          type: integer
+          minimum: 100
+          maximum: 100000
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        status:
+          type: string
+          enum: [published]
+
+    PublicEventList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicEvent'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    OrganizerEventList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizerEvent'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    # -------------------------------------------------------------- Réservations
+
+    BookingStatus:
+      type: string
+      enum: [pending, paid, released, expired]
+
+    EventSummary:
+      type: object
+      description: L'événement tel qu'il apparaît dans une réservation ou un billet
+      required: [id, title, venue, address, startsAt, endsAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        venue:
+          type: string
+        address:
+          $ref: '#/components/schemas/Address'
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+
+    BookingCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 10
+
+    Booking:
+      type: object
+      required:
+        - id
+        - event
+        - quantity
+        - unitPriceInCents
+        - totalInCents
+        - status
+        - billingAddress
+        - createdAt
+        - expiresAt
+      properties:
+        id:
+          type: string
+        event:
+          $ref: '#/components/schemas/EventSummary'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 10
+        unitPriceInCents:
+          type: integer
+        totalInCents:
+          type: integer
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        billingAddress:
+          description: '`null` tant que la réservation n''est pas payée'
+          oneOf:
+            - $ref: '#/components/schemas/Address'
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+      examples:
+        - id: b_789
+          event:
+            id: e_456
+            title: Nuit électro
+            venue: Le Hangar
+            address:
+              street: 12 rue des Docks
+              postalCode: '69002'
+              city: Lyon
+            startsAt: '2027-04-17T21:00:00Z'
+            endsAt: '2027-04-18T03:00:00Z'
+          quantity: 2
+          unitPriceInCents: 1800
+          totalInCents: 3600
+          status: pending
+          billingAddress: null
+          createdAt: '2027-03-02T14:00:00Z'
+          expiresAt: '2027-03-02T14:10:00Z'
+
+    BookingList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    # -------------------------------------------------------------- Paiements
+
+    PaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [billingAddress, card]
+      properties:
+        billingAddress:
+          $ref: '#/components/schemas/Address'
+        card:
+          type: object
+          additionalProperties: false
+          required: [holderName, number, expiryMonth, expiryYear, cvc]
+          properties:
+            holderName:
+              type: string
+              minLength: 1
+              maxLength: 100
+            number:
+              type: string
+              enum: ['4242424242424242', '4000000000000002']
+              description: Une des deux cartes de test
+            expiryMonth:
+              type: integer
+              minimum: 1
+              maximum: 12
+            expiryYear:
+              type: integer
+              description: Avec le mois, la date ne doit pas être dépassée
+            cvc:
+              type: string
+              pattern: '^[0-9]{3}$'
+      examples:
+        - billingAddress:
+            street: 3 place Bellecour
+            postalCode: '69002'
+            city: Lyon
+          card:
+            holderName: Alex Durand
+            number: '4242424242424242'
+            expiryMonth: 12
+            expiryYear: 2030
+            cvc: '123'
+
+    Payment:
+      type: object
+      required: [bookingId, status, amountInCents, createdAt]
+      properties:
+        bookingId:
+          type: string
+        status:
+          type: string
+          enum: [succeeded, refused]
+        amountInCents:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      examples:
+        - bookingId: b_789
+          status: succeeded
+          amountInCents: 3600
+          createdAt: '2027-03-02T14:04:00Z'
+
+    # -------------------------------------------------------------- Billets
+
+    Ticket:
+      type: object
+      required: [id, code, bookingId, holder, event]
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+          description: Code unique et impossible à deviner
+        bookingId:
+          type: string
+        holder:
+          type: object
+          required: [firstName, lastName]
+          properties:
+            firstName:
+              type: string
+            lastName:
+              type: string
+        event:
+          $ref: '#/components/schemas/EventSummary'
+      examples:
+        - id: t_012
+          code: 9f2c7a41d8e34b0fa6c15e7d2b90c3aa
+          bookingId: b_789
+          holder:
+            firstName: Alex
+            lastName: Durand
+          event:
+            id: e_456
+            title: Nuit électro
+            venue: Le Hangar
+            address:
+              street: 12 rue des Docks
+              postalCode: '69002'
+              city: Lyon
+            startsAt: '2027-04-17T21:00:00Z'
+            endsAt: '2027-04-18T03:00:00Z'
+
+    TicketList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
