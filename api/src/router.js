@@ -1,6 +1,7 @@
 import Router from '@koa/router'
 import { isDbConnected } from './db.js'
 import { authRouter } from './modules/auth/auth.routes.js'
+import { catalogRouter } from './modules/catalog/event.routes.js'
 
 export const router = new Router({ prefix: '/api/v1' })
 
@@ -10,3 +11,4 @@ router.get('/health', (ctx) => {
 })
 
 router.use(authRouter.routes())
+router.use(catalogRouter.routes())
